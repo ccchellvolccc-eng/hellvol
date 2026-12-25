@@ -14,6 +14,11 @@ class FilmMakinesi : MainAPI() {
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
 
+    private val headers = mapOf(
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Referer" to "$mainUrl/"
+    )
+
     override val mainPage = mainPageOf(
         "$mainUrl/sayfa/" to "Son Eklenen Filmler",
         "$mainUrl/filmler/sayfa/" to "Tüm Filmler",
@@ -21,65 +26,62 @@ class FilmMakinesi : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-    val url = if (page == 1 && request.data.endsWith("/sayfa/")) {
-        request.data.removeSuffix("sayfa/")
-    } else {
-        "${request.data}$page"
+        val url = if (page == 1 && request.data.endsWith("/sayfa/")) {
+            request.data.removeSuffix("sayfa/")
+        } else {
+            "${request.data}$page/"
+        }
+
+        val document = app.get(url, headers = headers).document
+        val home = document.select("div.item-relative a.item, a.item")
+            .mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
+
+        return newHomePageResponse(request.name, home)
     }
 
-    val headers = mapOf(
-        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Referer" to "$mainUrl/"
-    )
-
-    val document = app.get(url, headers = headers).document
-    val home = document.select("div.film-list .content .item, div.general-list .content .item, div.item-relative, a.item, div.item")
-        .mapNotNull { it.toSearchResult() }
-        .distinctBy { it.url }
-
-    return newHomePageResponse(request.name, home)
-}
-
     private fun Element.toSearchResult(): SearchResponse? {
-        val linkElement = if (this.tagName() == "a") this else this.selectFirst("a")
-        val href = fixUrlNull(linkElement?.attr("href")) ?: return null
-
-        val imgElement = this.selectFirst("img.thumbnail, .thumbnail-outer img, img")
-        val title = this.selectFirst(".title, h2, h3, .name")?.text()?.trim()
-            ?.ifBlank { null }
-            ?: imgElement?.attr("alt")?.trim()?.ifBlank { null }
-            ?: linkElement?.attr("title")?.trim()?.ifBlank { null }
-            ?: return null
+        val href = fixUrlNull(this.attr("href")) ?: return null
+        val title = this.attr("data-title").trim()
+            .ifBlank { this.selectFirst("div.title")?.text()?.trim() ?: "" }
+            .ifBlank { this.selectFirst("img")?.attr("alt")?.trim() ?: "" }
+        if (title.isBlank()) return null
 
         val posterUrl = fixUrlNull(
-            imgElement?.attr("data-src")?.ifBlank { null }
-                ?: imgElement?.attr("src")?.ifBlank { null }
+            this.selectFirst("img.thumbnail, img")?.let { img ->
+                img.attr("data-src").ifBlank { img.attr("src") }
+            }
         )
+
+        val rating = this.attr("data-score").toRatingInt()
+        val year = this.selectFirst("div.info span")?.text()?.trim()?.toIntOrNull()
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             this.posterUrl = posterUrl
+            this.rating = rating
+            this.year = year
         }
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("$mainUrl/arama/?s=$query").document
-        return document.select("div.film-list .content .item, div.general-list .content .item, div.item-relative, .item")
+        val document = app.get("$mainUrl/arama/?s=$query", headers = headers).document
+        return document.select("div.item-relative a.item, a.item")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url).document
+        val document = app.get(url, headers = headers).document
 
         val title = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster = fixUrlNull(
             document.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
-                ?: document.selectFirst("div.poster img, .thumbnail-outer img, img.thumbnail")?.let {
+                ?: document.selectFirst("img.thumbnail, div.poster img")?.let {
                     it.attr("data-src").ifBlank { it.attr("src") }
                 }
         )
         val plot = document.selectFirst("div.excerpt, div.description, p")?.text()?.trim()
-        val year = document.selectFirst("span.date, span.year")?.text()?.trim()?.toIntOrNull()
+        val year = document.selectFirst("span.date, span.year, div.info span")?.text()?.trim()?.toIntOrNull()
 
         return newMovieLoadResponse(title, url, TvType.Movie, url) {
             this.posterUrl = poster
@@ -94,7 +96,7 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data).document
+        val document = app.get(data, headers = headers).document
 
         document.select("iframe").forEach { iframe ->
             val iframeSrc = fixUrlNull(
