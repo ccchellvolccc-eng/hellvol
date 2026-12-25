@@ -13,32 +13,35 @@ class FilmMakinesi : MainAPI() {
     override val hasMainPage          = true
     override var lang                 = "tr"
     override val hasQuickSearch       = false
-    override val supportedTypes       = setOf(TvType.Movie)
+    override val supportedTypes       = setOf(TvType.Movie, TvType.TvSeries)
 
     override var sequentialMainPage            = true
     override var sequentialMainPageDelay       = 50L
     override var sequentialMainPageScrollDelay = 50L
 
     override val mainPage = mainPageOf(
-        "${mainUrl}/filmler-1/sayfa/"                                  to "Son Filmler",
+        "${mainUrl}/filmler-fmuyqb/sayfa/"                              to "Son Filmler",
         "${mainUrl}/film-izle/olmeden-izlenmesi-gerekenler-fm1/sayfa/" to "Ölmeden İzle",
-        "${mainUrl}/tur/aksiyon-fm1/film/sayfa/"                       to "Aksiyon",
-        "${mainUrl}/tur/bilim-kurgu-fm2/film/sayfa/"                   to "Bilim Kurgu",
-        "${mainUrl}/tur/macera-fm1/film/sayfa/"                        to "Macera",
-        "${mainUrl}/tur/komedi-fm1/film/sayfa/"                        to "Komedi",
-        "${mainUrl}/tur/romantik-fm1/film/sayfa/"                      to "Romantik",
+        "${mainUrl}/tur/aksiyon-fm363z/film/sayfa/"                    to "Aksiyon",
+        "${mainUrl}/tur/bilim-kurgu-fmt2t9/film/sayfa/"                to "Bilim Kurgu",
+        "${mainUrl}/tur/macera-fms7km/film/sayfa/"                     to "Macera",
+        "${mainUrl}/tur/komedi-fma6cz/film/sayfa/"                     to "Komedi",
+        "${mainUrl}/tur/gerilim-fmqd8y/film/sayfa/"                    to "Gerilim",
+        "${mainUrl}/tur/korku-fm7564/film/sayfa/"                      to "Korku",
+        "${mainUrl}/tur/fantastik-fmd2ks/film/sayfa/"                  to "Fantastik",
+        "${mainUrl}/tur/animasyon-fmy3me/film/sayfa/"                  to "Animasyon",
+        "${mainUrl}/tur/polisiye-fm74ma/film/sayfa/"                   to "Polisiye",
+        "${mainUrl}/tur/romantik-fmsy3r/film/sayfa/"                   to "Romantik",
         "${mainUrl}/tur/belgesel/film/sayfa/"                          to "Belgesel",
-        "${mainUrl}/tur/fantastik-fm1/film/sayfa/"                     to "Fantastik",
-        "${mainUrl}/tur/polisiye/film/sayfa/"                          to "Polisiye Suç",
-        "${mainUrl}/tur/korku-fm1/film/sayfa/"                         to "Korku"
+        "${mainUrl}/yabanci-dizi-izle-fmjedu/sayfa/"                   to "Diziler"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val cleanedUrl = request.data.removeSuffix("/")
         val url = if (page > 1) {
-            "$cleanedUrl/$page"
+            "$cleanedUrl/$page/"
         } else {
-            cleanedUrl.replace(Regex("/sayfa/?$"), "")
+            cleanedUrl.replace(Regex("/sayfa/?$"), "") + "/"
         }
 
         val response = app.get(
@@ -50,7 +53,7 @@ class FilmMakinesi : MainAPI() {
         )
         val document = response.document
 
-        val home = document.select("div.item-relative")
+        val home = document.select("div.film-list div.content > div:not([hidden]) div.item-relative, div.item-relative")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
 
@@ -60,7 +63,7 @@ class FilmMakinesi : MainAPI() {
             request.name
         }
 
-        Log.d("FLMM", "Toplam film: ${home.size} | Durum: ${response.code} | Baslik: ${document.title()}")
+        Log.d("FLMM", "Toplam: ${home.size} | Durum: ${response.code} | URL: $url")
         return newHomePageResponse(baslik, home)
     }
 
@@ -71,10 +74,9 @@ class FilmMakinesi : MainAPI() {
             ?: return null
         val href = fixUrlNull(aTag.attr("href")) ?: return null
         val posterUrl = fixUrlNull(aTag.selectFirst("img")?.attr("src"))
+        val type = if (href.contains("/dizi/")) TvType.TvSeries else TvType.Movie
 
-        Log.d("FLMM", "Film: $title, Href: $href, Poster: $posterUrl")
-
-        return newMovieSearchResponse(title, href, TvType.Movie) {
+        return newMovieSearchResponse(title, href, type) {
             this.posterUrl = posterUrl
         }
     }
@@ -97,7 +99,9 @@ class FilmMakinesi : MainAPI() {
                 "Referer" to "$mainUrl/"
             )
         ).document
-        return document.select("div.item-relative").mapNotNull { it.toSearchResult() }
+        return document.select("div.item-relative")
+            .mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
@@ -151,7 +155,6 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        Log.d("FLMM", "data » $data")
         val document = app.get(
             data,
             headers = mapOf(
@@ -164,7 +167,6 @@ class FilmMakinesi : MainAPI() {
         val allUrls = (if (iframeSrc.isNotEmpty()) listOf(iframeSrc) else emptyList()) + videoUrls
 
         allUrls.forEach { url ->
-            Log.d("FLMM", "Processing URL: $url")
             loadExtractor(url, "${mainUrl}/", subtitleCallback, callback)
         }
         return allUrls.isNotEmpty()
