@@ -1,10 +1,10 @@
 [
     {
-        "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.sh&sz=%size%",
-        "fileHash": "sha256-686dc4f8dba72e05e34b27f2946bd0f449cb743ff52aa54824aec9f61414bb10",
+        "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.to&sz=%size%",
+        "fileHash": "sha256-702ca6229c53d5c67b4c7185d0c92f1d6eb7a434039986a80e871d884f5b2339",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/ccchellvolccc-eng/hellvol",
-        "fileSize": 13513,
+        "fileSize": 13516,
         "status": 1,
         "language": "tr",
         "authors": [
@@ -14,7 +14,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 9,
+        "version": 10,
         "internalName": "FilmMakinesi",
         "description": "FilmMakinesi - Film ve dizi izleme eklentisi.",
         "url": "https://raw.githubusercontent.com/ccchellvolccc-eng/hellvol/builds/FilmMakinesi.cs3",
