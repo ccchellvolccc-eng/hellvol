@@ -35,10 +35,9 @@ class FilmMakinesi : MainAPI() {
             "${request.data}$page/"
         }
 
-        val response = try {
-            app.get(url, headers = headers)
-        } catch (e: Exception) {
-            app.get(url, headers = headers, interceptor = cloudflareKiller)
+        var response = app.get(url, headers = headers)
+        if (response.code == 403 || response.code == 503 || response.text.contains("Just a moment", ignoreCase = true)) {
+            response = app.get(url, headers = headers, interceptor = cloudflareKiller)
         }
 
         val document = response.document
