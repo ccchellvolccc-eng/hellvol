@@ -1,0 +1,8 @@
+{
+  "name": "hellvol",
+  "description": "hellvol CloudStream Eklenti Deposu",
+  "manifestVersion": 1,
+  "pluginLists": [
+    "https://raw.githubusercontent.com/ccchellvolccc-eng/hellvol/builds/plugins.json"
+  ]
+}
