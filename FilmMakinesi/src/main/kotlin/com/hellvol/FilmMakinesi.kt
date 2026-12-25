@@ -53,12 +53,10 @@ class FilmMakinesi : MainAPI() {
             }
         )
 
-        val rating = this.attr("data-score").toRatingInt()
         val year = this.selectFirst("div.info span")?.text()?.trim()?.toIntOrNull()
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             this.posterUrl = posterUrl
-            this.rating = rating
             this.year = year
         }
     }
