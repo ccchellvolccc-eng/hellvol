@@ -18,48 +18,61 @@ class FilmMakinesi : MainAPI() {
     private val cloudflareKiller by lazy { CloudflareKiller() }
 
     private val headers = mapOf(
-        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent" to "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
         "Referer" to "$mainUrl/"
     )
 
     override val mainPage = mainPageOf(
-        "$mainUrl/sayfa/" to "Son Eklenen Filmler",
-        "$mainUrl/filmler/sayfa/" to "Tüm Filmler",
-        "$mainUrl/imdb-7-uzeri/sayfa/" to "IMDb 7+"
+        "$mainUrl" to "Son Eklenen Filmler",
+        "$mainUrl/filmler" to "Tüm Filmler"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val url = if (page == 1 && request.data.endsWith("/sayfa/")) {
-            request.data.removeSuffix("sayfa/")
+        val url = if (page <= 1) {
+            request.data + "/"
         } else {
-            "${request.data}$page/"
+            "${request.data}/sayfa/$page/"
         }
 
-        var response = app.get(url, headers = headers)
-        if (response.code == 403 || response.code == 503 || response.text.contains("Just a moment", ignoreCase = true)) {
-            response = app.get(url, headers = headers, interceptor = cloudflareKiller)
-        }
+        val response = app.get(
+            url,
+            headers = headers,
+            interceptor = cloudflareKiller,
+            timeout = 20
+        )
 
         val document = response.document
         val home = document.select("div.item-relative a.item, a.item")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
 
-        return newHomePageResponse(request.name, home)
+        // Eğer liste boşsa sebebini ekranda doğrudan görmek için başlığa durum bilgisini ekler
+        val displayTitle = if (home.isEmpty()) {
+            val pageTitle = document.title().take(25)
+            "${request.name} [${response.code}: $pageTitle]"
+        } else {
+            request.name
+        }
+
+        return newHomePageResponse(displayTitle, home)
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
-        val href = fixUrlNull(this.attr("href")) ?: return null
+        val rawHref = this.attr("href").trim()
+        if (rawHref.isBlank()) return null
+        val href = fixUrl(rawHref)
+
         val title = this.attr("data-title").trim()
             .ifBlank { this.selectFirst("div.title")?.text()?.trim() ?: "" }
             .ifBlank { this.selectFirst("img")?.attr("alt")?.trim() ?: "" }
         if (title.isBlank()) return null
 
-        val posterUrl = fixUrlNull(
-            this.selectFirst("img.thumbnail, img")?.let { img ->
-                img.attr("data-src").ifBlank { img.attr("src") }
-            }
-        )
+        val rawPoster = this.selectFirst("img.thumbnail, img")?.let { img ->
+            img.attr("data-src").ifBlank { img.attr("src") }
+        }?.trim()
+        val posterUrl = if (!rawPoster.isNullOrBlank()) fixUrl(rawPoster) else null
 
         val year = this.selectFirst("div.info span")?.text()?.trim()?.toIntOrNull()
 
@@ -70,22 +83,32 @@ class FilmMakinesi : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("$mainUrl/arama/?s=$query", headers = headers, interceptor = cloudflareKiller).document
+        val document = app.get(
+            "$mainUrl/arama/?s=$query",
+            headers = headers,
+            interceptor = cloudflareKiller,
+            timeout = 20
+        ).document
+
         return document.select("div.item-relative a.item, a.item")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url, headers = headers, interceptor = cloudflareKiller).document
+        val document = app.get(
+            url,
+            headers = headers,
+            interceptor = cloudflareKiller,
+            timeout = 20
+        ).document
 
         val title = document.selectFirst("h1")?.text()?.trim() ?: return null
-        val poster = fixUrlNull(
-            document.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
-                ?: document.selectFirst("img.thumbnail, div.poster img")?.let {
-                    it.attr("data-src").ifBlank { it.attr("src") }
-                }
-        )
+        val rawPoster = document.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
+            ?: document.selectFirst("img.thumbnail, div.poster img")?.let {
+                it.attr("data-src").ifBlank { it.attr("src") }
+            }
+        val poster = if (!rawPoster.isNullOrBlank()) fixUrl(rawPoster) else null
         val plot = document.selectFirst("div.excerpt, div.description, p")?.text()?.trim()
         val year = document.selectFirst("span.date, span.year, div.info span")?.text()?.trim()?.toIntOrNull()
 
@@ -102,13 +125,17 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, headers = headers, interceptor = cloudflareKiller).document
+        val document = app.get(
+            data,
+            headers = headers,
+            interceptor = cloudflareKiller,
+            timeout = 20
+        ).document
 
         document.select("iframe").forEach { iframe ->
-            val iframeSrc = fixUrlNull(
-                iframe.attr("data-src").ifBlank { iframe.attr("src") }
-            ) ?: return@forEach
-
+            val rawSrc = iframe.attr("data-src").ifBlank { iframe.attr("src") }.trim()
+            if (rawSrc.isBlank()) return@forEach
+            val iframeSrc = fixUrl(rawSrc)
             loadExtractor(iframeSrc, data, subtitleCallback, callback)
         }
 
