@@ -36,24 +36,26 @@ class FilmMakinesi : MainAPI() {
             "${request.data}/sayfa/$page/"
         }
 
-        val response = app.get(
-            url,
-            headers = headers,
-            interceptor = cloudflareKiller,
-            timeout = 20
-        )
+        val (home, displayTitle) = try {
+            val response = app.get(
+                url,
+                headers = headers,
+                interceptor = cloudflareKiller,
+                timeout = 15
+            )
+            val document = response.document
+            val items = document.select("div.item-relative a.item, a.item")
+                .mapNotNull { it.toSearchResult() }
+                .distinctBy { it.url }
 
-        val document = response.document
-        val home = document.select("div.item-relative a.item, a.item")
-            .mapNotNull { it.toSearchResult() }
-            .distinctBy { it.url }
-
-        // Eğer liste boşsa sebebini ekranda doğrudan görmek için başlığa durum bilgisini ekler
-        val displayTitle = if (home.isEmpty()) {
-            val pageTitle = document.title().take(25)
-            "${request.name} [${response.code}: $pageTitle]"
-        } else {
-            request.name
+            val title = if (items.isEmpty()) {
+                "${request.name} [${response.code}: ${document.title().take(20)}]"
+            } else {
+                request.name
+            }
+            items to title
+        } catch (e: Exception) {
+            emptyList<SearchResponse>() to "${request.name} [HATA: ${e.message?.take(35)}]"
         }
 
         return newHomePageResponse(displayTitle, home)
