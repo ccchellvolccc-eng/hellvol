@@ -1,123 +1,125 @@
 package com.hellvol
 
+import android.util.Log
 import com.lagradost.cloudstream3.*
-import com.lagradost.cloudstream3.network.CloudflareKiller
+import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
+import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 
 class FilmMakinesi : MainAPI() {
-    override var mainUrl = "https://filmmakinesi.to"
-    override var name = "FilmMakinesi"
-    override val hasMainPage = true
-    override var lang = "tr"
-    override val hasQuickSearch = false
-    override val hasChromecastSupport = true
-    override val hasDownloadSupport = true
-    override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+    override var mainUrl              = "https://filmmakinesi.sh"
+    override var name                 = "FilmMakinesi"
+    override val hasMainPage          = true
+    override var lang                 = "tr"
+    override val hasQuickSearch       = false
+    override val supportedTypes       = setOf(TvType.Movie)
 
-    private val cloudflareKiller by lazy { CloudflareKiller() }
-
-    private val headers = mapOf(
-        "User-Agent" to "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
-        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-        "Referer" to "$mainUrl/"
-    )
+    override var sequentialMainPage            = true
+    override var sequentialMainPageDelay       = 50L
+    override var sequentialMainPageScrollDelay = 50L
 
     override val mainPage = mainPageOf(
-        "$mainUrl" to "Son Eklenen Filmler",
-        "$mainUrl/filmler" to "Tüm Filmler"
+        "${mainUrl}/filmler-1/sayfa/"                                  to "Son Filmler",
+        "${mainUrl}/film-izle/olmeden-izlenmesi-gerekenler-fm1/sayfa/" to "Ölmeden İzle",
+        "${mainUrl}/tur/aksiyon-fm1/film/sayfa/"                       to "Aksiyon",
+        "${mainUrl}/tur/bilim-kurgu-fm2/film/sayfa/"                   to "Bilim Kurgu",
+        "${mainUrl}/tur/macera-fm1/film/sayfa/"                        to "Macera",
+        "${mainUrl}/tur/komedi-fm1/film/sayfa/"                        to "Komedi",
+        "${mainUrl}/tur/romantik-fm1/film/sayfa/"                      to "Romantik",
+        "${mainUrl}/tur/belgesel/film/sayfa/"                          to "Belgesel",
+        "${mainUrl}/tur/fantastik-fm1/film/sayfa/"                     to "Fantastik",
+        "${mainUrl}/tur/polisiye/film/sayfa/"                          to "Polisiye Suç",
+        "${mainUrl}/tur/korku-fm1/film/sayfa/"                         to "Korku"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val url = if (page <= 1) {
-            request.data + "/"
+        val cleanedUrl = request.data.removeSuffix("/")
+        val url = if (page > 1) {
+            "$cleanedUrl/$page"
         } else {
-            "${request.data}/sayfa/$page/"
+            cleanedUrl.replace(Regex("/sayfa/?$"), "")
         }
 
-        val (home, displayTitle) = try {
-            val response = app.get(
-                url,
-                headers = headers,
-                interceptor = cloudflareKiller,
-                timeout = 15
+        val document = app.get(
+            url,
+            headers = mapOf(
+                "User-Agent" to USER_AGENT,
+                "Referer" to mainUrl
             )
-            val document = response.document
-            val items = document.select("div.item-relative a.item, a.item")
-                .mapNotNull { it.toSearchResult() }
-                .distinctBy { it.url }
+        ).document
 
-            val title = if (items.isEmpty()) {
-                "${request.name} [${response.code}: ${document.title().take(20)}]"
-            } else {
-                request.name
-            }
-            items to title
-        } catch (e: Exception) {
-            emptyList<SearchResponse>() to "${request.name} [HATA: ${e.message?.take(35)}]"
-        }
+        val home = document.select("div.film-list div.item-relative")
+            .mapNotNull { it.toSearchResult() }
 
-        return newHomePageResponse(displayTitle, home)
+        Log.d("FLMM", "Toplam film: ${home.size}")
+        return newHomePageResponse(request.name, home)
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
-        val rawHref = this.attr("href").trim()
-        if (rawHref.isBlank()) return null
-        val href = fixUrl(rawHref)
+        val aTag = selectFirst("a.item") ?: return null
+        val title = aTag.attr("data-title").takeIf { it.isNotBlank() } ?: return null
+        val href = fixUrlNull(aTag.attr("href")) ?: return null
+        val posterUrl = fixUrlNull(aTag.selectFirst("img")?.attr("src"))
 
-        val title = this.attr("data-title").trim()
-            .ifBlank { this.selectFirst("div.title")?.text()?.trim() ?: "" }
-            .ifBlank { this.selectFirst("img")?.attr("alt")?.trim() ?: "" }
-        if (title.isBlank()) return null
-
-        val rawPoster = this.selectFirst("img.thumbnail, img")?.let { img ->
-            img.attr("data-src").ifBlank { img.attr("src") }
-        }?.trim()
-        val posterUrl = if (!rawPoster.isNullOrBlank()) fixUrl(rawPoster) else null
-
-        val year = this.selectFirst("div.info span")?.text()?.trim()?.toIntOrNull()
+        Log.d("FLMM", "Film: $title, Href: $href, Poster: $posterUrl")
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
             this.posterUrl = posterUrl
-            this.year = year
+        }
+    }
+
+    private fun Element.toRecommendResult(): SearchResponse? {
+        val title     = this.select("a").last()?.text() ?: return null
+        val href      = fixUrlNull(this.select("a").last()?.attr("href")) ?: return null
+        val posterUrl = fixUrlNull(this.selectFirst("img")?.attr("src"))
+
+        return newMovieSearchResponse(title, href, TvType.Movie) {
+            this.posterUrl = posterUrl
         }
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get(
-            "$mainUrl/arama/?s=$query",
-            headers = headers,
-            interceptor = cloudflareKiller,
-            timeout = 20
-        ).document
-
-        return document.select("div.item-relative a.item, a.item")
-            .mapNotNull { it.toSearchResult() }
-            .distinctBy { it.url }
+        val document = app.get("${mainUrl}/arama/?s=${query}").document
+        return document.select("div.film-list div.item-relative").mapNotNull { it.toSearchResult() }
     }
 
-    override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(
-            url,
-            headers = headers,
-            interceptor = cloudflareKiller,
-            timeout = 20
-        ).document
+    override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
-        val title = document.selectFirst("h1")?.text()?.trim() ?: return null
-        val rawPoster = document.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
-            ?: document.selectFirst("img.thumbnail, div.poster img")?.let {
-                it.attr("data-src").ifBlank { it.attr("src") }
-            }
-        val poster = if (!rawPoster.isNullOrBlank()) fixUrl(rawPoster) else null
-        val plot = document.selectFirst("div.excerpt, div.description, p")?.text()?.trim()
-        val year = document.selectFirst("span.date, span.year, div.info span")?.text()?.trim()?.toIntOrNull()
+    override suspend fun load(url: String): LoadResponse? {
+        val document = app.get(url).document
+
+        val title       = document.selectFirst("h1")?.text()?.trim() ?: return null
+        val poster      = fixUrlNull(document.selectFirst("[property='og:image']")?.attr("content"))
+        val description = document.select("div.info-description p").last()?.text()?.trim()
+        val tags        = document.selectFirst("dt:contains(Tür:) + dd")?.text()?.split(", ")
+        val year        = document.selectFirst("dt:contains(Yapım Yılı:) + dd")?.text()?.trim()?.toIntOrNull()
+
+        val durationElement = document.select("dt:contains(Film Süresi:) + dd time").attr("datetime")
+        val duration = if (durationElement.startsWith("PT") && durationElement.endsWith("M")) {
+            durationElement.drop(2).dropLast(1).toIntOrNull() ?: 0
+        } else {
+            0
+        }
+
+        val recommendations = document.select("div.film-list div.item-relative").mapNotNull { it.toRecommendResult() }
+        val actors = document.selectFirst("dt:contains(Oyuncular:) + dd")?.text()?.split(", ")?.map {
+            Actor(it.trim())
+        }
+
+        val trailer = document.selectFirst("div.left a.trailer-button")?.attr("data-video_url")?.substringAfter("embed/", "")?.let {
+            if (it.isNotEmpty()) "https://www.youtube.com/watch?v=$it" else null
+        }
 
         return newMovieLoadResponse(title, url, TvType.Movie, url) {
-            this.posterUrl = poster
-            this.plot = plot
-            this.year = year
+            this.posterUrl       = poster
+            this.year            = year
+            this.plot            = description
+            this.tags            = tags
+            this.duration        = duration
+            this.recommendations = recommendations
+            addActors(actors)
+            addTrailer(trailer)
         }
     }
 
@@ -127,20 +129,16 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(
-            data,
-            headers = headers,
-            interceptor = cloudflareKiller,
-            timeout = 20
-        ).document
+        Log.d("FLMM", "data » $data")
+        val document = app.get(data).document
+        val iframeSrc = document.selectFirst("iframe")?.attr("data-src") ?: ""
+        val videoUrls = document.select(".video-parts a[data-video_url]").map { it.attr("data-video_url") }
+        val allUrls = (if (iframeSrc.isNotEmpty()) listOf(iframeSrc) else emptyList()) + videoUrls
 
-        document.select("iframe").forEach { iframe ->
-            val rawSrc = iframe.attr("data-src").ifBlank { iframe.attr("src") }.trim()
-            if (rawSrc.isBlank()) return@forEach
-            val iframeSrc = fixUrl(rawSrc)
-            loadExtractor(iframeSrc, data, subtitleCallback, callback)
+        allUrls.forEach { url ->
+            Log.d("FLMM", "Processing URL: $url")
+            loadExtractor(url, "${mainUrl}/", subtitleCallback, callback)
         }
-
-        return true
+        return allUrls.isNotEmpty()
     }
 }
