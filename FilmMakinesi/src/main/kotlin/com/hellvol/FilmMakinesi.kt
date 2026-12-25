@@ -41,24 +41,34 @@ class FilmMakinesi : MainAPI() {
             cleanedUrl.replace(Regex("/sayfa/?$"), "")
         }
 
-        val document = app.get(
+        val response = app.get(
             url,
             headers = mapOf(
                 "User-Agent" to USER_AGENT,
-                "Referer" to mainUrl
+                "Referer" to "$mainUrl/"
             )
-        ).document
+        )
+        val document = response.document
 
-        val home = document.select("div.film-list div.item-relative")
+        val home = document.select("div.item-relative")
             .mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
 
-        Log.d("FLMM", "Toplam film: ${home.size}")
-        return newHomePageResponse(request.name, home)
+        val baslik = if (home.isEmpty()) {
+            "${request.name} [${response.code} - ${document.title().take(20)}]"
+        } else {
+            request.name
+        }
+
+        Log.d("FLMM", "Toplam film: ${home.size} | Durum: ${response.code} | Baslik: ${document.title()}")
+        return newHomePageResponse(baslik, home)
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
         val aTag = selectFirst("a.item") ?: return null
-        val title = aTag.attr("data-title").takeIf { it.isNotBlank() } ?: return null
+        val title = aTag.attr("data-title").takeIf { it.isNotBlank() }
+            ?: aTag.selectFirst("div.title")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: return null
         val href = fixUrlNull(aTag.attr("href")) ?: return null
         val posterUrl = fixUrlNull(aTag.selectFirst("img")?.attr("src"))
 
@@ -80,14 +90,26 @@ class FilmMakinesi : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("${mainUrl}/arama/?s=${query}").document
-        return document.select("div.film-list div.item-relative").mapNotNull { it.toSearchResult() }
+        val document = app.get(
+            "${mainUrl}/arama/?s=${query}",
+            headers = mapOf(
+                "User-Agent" to USER_AGENT,
+                "Referer" to "$mainUrl/"
+            )
+        ).document
+        return document.select("div.item-relative").mapNotNull { it.toSearchResult() }
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url).document
+        val document = app.get(
+            url,
+            headers = mapOf(
+                "User-Agent" to USER_AGENT,
+                "Referer" to "$mainUrl/"
+            )
+        ).document
 
         val title       = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster      = fixUrlNull(document.selectFirst("[property='og:image']")?.attr("content"))
@@ -102,7 +124,7 @@ class FilmMakinesi : MainAPI() {
             0
         }
 
-        val recommendations = document.select("div.film-list div.item-relative").mapNotNull { it.toRecommendResult() }
+        val recommendations = document.select("div.item-relative").mapNotNull { it.toRecommendResult() }
         val actors = document.selectFirst("dt:contains(Oyuncular:) + dd")?.text()?.split(", ")?.map {
             Actor(it.trim())
         }
@@ -130,7 +152,13 @@ class FilmMakinesi : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         Log.d("FLMM", "data » $data")
-        val document = app.get(data).document
+        val document = app.get(
+            data,
+            headers = mapOf(
+                "User-Agent" to USER_AGENT,
+                "Referer" to "$mainUrl/"
+            )
+        ).document
         val iframeSrc = document.selectFirst("iframe")?.attr("data-src") ?: ""
         val videoUrls = document.select(".video-parts a[data-video_url]").map { it.attr("data-video_url") }
         val allUrls = (if (iframeSrc.isNotEmpty()) listOf(iframeSrc) else emptyList()) + videoUrls
