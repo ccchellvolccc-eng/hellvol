@@ -21,19 +21,24 @@ class FilmMakinesi : MainAPI() {
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val url = if (page == 1 && request.data.endsWith("/sayfa/")) {
-            request.data.removeSuffix("sayfa/")
-        } else {
-            "${request.data}$page"
-        }
-
-        val document = app.get(url).document
-        val home = document.select("div.film-list .content .item, div.general-list .content .item, div.item-relative, .item")
-            .mapNotNull { it.toSearchResult() }
-            .distinctBy { it.url }
-
-        return newHomePageResponse(request.name, home)
+    val url = if (page == 1 && request.data.endsWith("/sayfa/")) {
+        request.data.removeSuffix("sayfa/")
+    } else {
+        "${request.data}$page"
     }
+
+    val headers = mapOf(
+        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Referer" to "$mainUrl/"
+    )
+
+    val document = app.get(url, headers = headers).document
+    val home = document.select("div.film-list .content .item, div.general-list .content .item, div.item-relative, a.item, div.item")
+        .mapNotNull { it.toSearchResult() }
+        .distinctBy { it.url }
+
+    return newHomePageResponse(request.name, home)
+}
 
     private fun Element.toSearchResult(): SearchResponse? {
         val linkElement = if (this.tagName() == "a") this else this.selectFirst("a")
