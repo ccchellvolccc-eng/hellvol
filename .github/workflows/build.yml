@@ -29,10 +29,21 @@ jobs:
       - name: Make plugins
         run: gradle make makePluginsJson
 
+      - name: Collect build outputs
+        run: |
+          mkdir -p dist
+          find . -path "./*/build/*.cs3" -exec cp {} dist/ \;
+          if [ -f build/plugins.json ]; then
+            cp build/plugins.json dist/
+          elif [ -f plugins.json ]; then
+            cp plugins.json dist/
+          fi
+          ls -la dist/
+
       - name: Deploy to builds branch
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: builds
-          publish_dir: build/plugins
+          publish_dir: dist
           keep_files: false
