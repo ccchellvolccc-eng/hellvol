@@ -1,10 +1,10 @@
 [
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.to&sz=%size%",
-        "fileHash": "sha256-17b4320e9c36a59c69d49fdeebf50582154b875d7f3ab9e65d90252133bad785",
+        "fileHash": "sha256-e8d261cd108fa88d1fc9f64fed700f54bc8332db7eff888f94bc7d1e7eb19523",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/ccchellvolccc-eng/hellvol",
-        "fileSize": 10891,
+        "fileSize": 10833,
         "status": 1,
         "language": "tr",
         "authors": [
