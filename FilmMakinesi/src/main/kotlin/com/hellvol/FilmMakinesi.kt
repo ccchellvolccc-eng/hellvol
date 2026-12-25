@@ -1,6 +1,7 @@
 package com.hellvol
 
 import com.lagradost.cloudstream3.*
+import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 
@@ -13,6 +14,8 @@ class FilmMakinesi : MainAPI() {
     override val hasChromecastSupport = true
     override val hasDownloadSupport = true
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+
+    private val cloudflareKiller by lazy { CloudflareKiller() }
 
     private val headers = mapOf(
         "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -32,7 +35,7 @@ class FilmMakinesi : MainAPI() {
             "${request.data}$page/"
         }
 
-        val document = app.get(url, headers = headers).document
+        val document = app.get(url, headers = headers, interceptor = cloudflareKiller).document
         val home = document.select("div.item-relative a.item, a.item")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
@@ -62,14 +65,14 @@ class FilmMakinesi : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("$mainUrl/arama/?s=$query", headers = headers).document
+        val document = app.get("$mainUrl/arama/?s=$query", headers = headers, interceptor = cloudflareKiller).document
         return document.select("div.item-relative a.item, a.item")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
     }
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url, headers = headers).document
+        val document = app.get(url, headers = headers, interceptor = cloudflareKiller).document
 
         val title = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster = fixUrlNull(
@@ -94,7 +97,7 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, headers = headers).document
+        val document = app.get(data, headers = headers, interceptor = cloudflareKiller).document
 
         document.select("iframe").forEach { iframe ->
             val iframeSrc = fixUrlNull(
