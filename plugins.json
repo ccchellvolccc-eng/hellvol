@@ -1,0 +1,23 @@
+[
+    {
+        "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.to&sz=%size%",
+        "fileHash": "sha256-adfa5463e74c6351dfe2418a2c4d46fc413932316d955c271bd2a1886610fdb8",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/ccchellvolccc-eng/hellvol",
+        "fileSize": 9704,
+        "status": 1,
+        "language": "tr",
+        "authors": [
+            "hellvol"
+        ],
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "version": 1,
+        "internalName": "FilmMakinesi",
+        "description": "FilmMakinesi - Film ve dizi izleme eklentisi.",
+        "url": "https://raw.githubusercontent.com/ccchellvolccc-eng/hellvol/builds/FilmMakinesi.cs3",
+        "name": "FilmMakinesi"
+    }
+]
