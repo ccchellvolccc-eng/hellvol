@@ -35,7 +35,13 @@ class FilmMakinesi : MainAPI() {
             "${request.data}$page/"
         }
 
-        val document = app.get(url, headers = headers, interceptor = cloudflareKiller).document
+        val response = try {
+            app.get(url, headers = headers)
+        } catch (e: Exception) {
+            app.get(url, headers = headers, interceptor = cloudflareKiller)
+        }
+
+        val document = response.document
         val home = document.select("div.item-relative a.item, a.item")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
