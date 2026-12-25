@@ -5,7 +5,6 @@ import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 
 class FilmMakinesi : MainAPI() {
-    // İleride sitenin adresi değişirse sadece burayı güncellemen yeterli
     override var mainUrl = "https://filmmakinesi.to"
     override var name = "FilmMakinesi"
     override val hasMainPage = true
@@ -16,23 +15,40 @@ class FilmMakinesi : MainAPI() {
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
 
     override val mainPage = mainPageOf(
-        "$mainUrl/page/" to "Son Eklenen Filmler",
-        "$mainUrl/filmler/page/" to "Tüm Filmler",
-        "$mainUrl/imdb-7-uzeri/page/" to "IMDb 7+"
+        "$mainUrl/sayfa/" to "Son Eklenen Filmler",
+        "$mainUrl/filmler/sayfa/" to "Tüm Filmler",
+        "$mainUrl/imdb-7-uzeri/sayfa/" to "IMDb 7+"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get("${request.data}$page").document
-        val home = document.select("div.item-relative, article.item").mapNotNull { it.toSearchResult() }
+        val url = if (page == 1 && request.data.endsWith("/sayfa/")) {
+            request.data.removeSuffix("sayfa/")
+        } else {
+            "${request.data}$page"
+        }
+
+        val document = app.get(url).document
+        val home = document.select("div.film-list .content .item, div.general-list .content .item, div.item-relative, .item")
+            .mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
+
         return newHomePageResponse(request.name, home)
     }
 
     private fun Element.toSearchResult(): SearchResponse? {
-        val title = this.selectFirst("div.title, h2, h3, a")?.text()?.trim() ?: return null
-        val href = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
+        val linkElement = if (this.tagName() == "a") this else this.selectFirst("a")
+        val href = fixUrlNull(linkElement?.attr("href")) ?: return null
+
+        val imgElement = this.selectFirst("img.thumbnail, .thumbnail-outer img, img")
+        val title = this.selectFirst(".title, h2, h3, .name")?.text()?.trim()
+            ?.ifBlank { null }
+            ?: imgElement?.attr("alt")?.trim()?.ifBlank { null }
+            ?: linkElement?.attr("title")?.trim()?.ifBlank { null }
+            ?: return null
+
         val posterUrl = fixUrlNull(
-            this.selectFirst("img")?.attr("data-src")
-                ?: this.selectFirst("img")?.attr("src")
+            imgElement?.attr("data-src")?.ifBlank { null }
+                ?: imgElement?.attr("src")?.ifBlank { null }
         )
 
         return newMovieSearchResponse(title, href, TvType.Movie) {
@@ -41,8 +57,10 @@ class FilmMakinesi : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("$mainUrl/?s=$query").document
-        return document.select("div.item-relative, article.item").mapNotNull { it.toSearchResult() }
+        val document = app.get("$mainUrl/arama/?s=$query").document
+        return document.select("div.film-list .content .item, div.general-list .content .item, div.item-relative, .item")
+            .mapNotNull { it.toSearchResult() }
+            .distinctBy { it.url }
     }
 
     override suspend fun load(url: String): LoadResponse? {
@@ -50,9 +68,10 @@ class FilmMakinesi : MainAPI() {
 
         val title = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster = fixUrlNull(
-            document.selectFirst("div.poster img, meta[property=og:image]")?.let {
-                it.attr("content").ifBlank { it.attr("src") }
-            }
+            document.selectFirst("meta[property=og:image]")?.attr("content")?.ifBlank { null }
+                ?: document.selectFirst("div.poster img, .thumbnail-outer img, img.thumbnail")?.let {
+                    it.attr("data-src").ifBlank { it.attr("src") }
+                }
         )
         val plot = document.selectFirst("div.excerpt, div.description, p")?.text()?.trim()
         val year = document.selectFirst("span.date, span.year")?.text()?.trim()?.toIntOrNull()
