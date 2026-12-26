@@ -4,6 +4,7 @@ import android.util.Log
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
+import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.*
 import org.jsoup.nodes.Element
 
@@ -31,6 +32,8 @@ class FilmMakinesi : MainAPI() {
         "Sec-Fetch-User" to "?1"
     )
 
+    private val cloudflareKiller by lazy { CloudflareKiller() }
+
     override val mainPage = mainPageOf(
         "${mainUrl}/filmler-fmuyqb/sayfa/"                              to "Son Filmler",
         "${mainUrl}/film-izle/olmeden-izlenmesi-gerekenler-fm1/sayfa/" to "Ölmeden İzle",
@@ -56,9 +59,16 @@ class FilmMakinesi : MainAPI() {
             cleanedUrl.replace(Regex("/sayfa/?$"), "") + "/"
         }
 
-        val response = app.get(url, headers = headers)
-        val document = response.document
+        var response = app.get(url, headers = headers, timeout = 15)
+        if (response.code == 403 || response.text.contains("Just a moment")) {
+            response = try {
+                app.get(url, headers = headers, interceptor = cloudflareKiller, timeout = 20)
+            } catch (e: Exception) {
+                response
+            }
+        }
 
+        val document = response.document
         val home = document.select("div.film-list div.content > div:not([hidden]) div.item-relative, div.item-relative")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
@@ -98,8 +108,15 @@ class FilmMakinesi : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("${mainUrl}/arama/?s=${query}", headers = headers).document
-        return document.select("div.item-relative")
+        var response = app.get("${mainUrl}/arama/?s=${query}", headers = headers, timeout = 15)
+        if (response.code == 403 || response.text.contains("Just a moment")) {
+            response = try {
+                app.get("${mainUrl}/arama/?s=${query}", headers = headers, interceptor = cloudflareKiller, timeout = 20)
+            } catch (e: Exception) {
+                response
+            }
+        }
+        return response.document.select("div.item-relative")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
     }
@@ -107,7 +124,15 @@ class FilmMakinesi : MainAPI() {
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url, headers = headers).document
+        var response = app.get(url, headers = headers, timeout = 15)
+        if (response.code == 403 || response.text.contains("Just a moment")) {
+            response = try {
+                app.get(url, headers = headers, interceptor = cloudflareKiller, timeout = 20)
+            } catch (e: Exception) {
+                response
+            }
+        }
+        val document = response.document
 
         val title       = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster      = fixUrlNull(document.selectFirst("[property='og:image']")?.attr("content"))
@@ -149,7 +174,15 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(data, headers = headers).document
+        var response = app.get(data, headers = headers, timeout = 15)
+        if (response.code == 403 || response.text.contains("Just a moment")) {
+            response = try {
+                app.get(data, headers = headers, interceptor = cloudflareKiller, timeout = 20)
+            } catch (e: Exception) {
+                response
+            }
+        }
+        val document = response.document
         val iframeSrc = document.selectFirst("iframe")?.attr("data-src") ?: ""
         val videoUrls = document.select(".video-parts a[data-video_url]").map { it.attr("data-video_url") }
         val allUrls = (if (iframeSrc.isNotEmpty()) listOf(iframeSrc) else emptyList()) + videoUrls
