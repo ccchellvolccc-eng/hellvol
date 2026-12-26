@@ -19,6 +19,18 @@ class FilmMakinesi : MainAPI() {
     override var sequentialMainPageDelay       = 50L
     override var sequentialMainPageScrollDelay = 50L
 
+    private val headers = mapOf(
+        "User-Agent" to "Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36",
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Referer" to "$mainUrl/",
+        "Upgrade-Insecure-Requests" to "1",
+        "Sec-Fetch-Dest" to "document",
+        "Sec-Fetch-Mode" to "navigate",
+        "Sec-Fetch-Site" to "same-origin",
+        "Sec-Fetch-User" to "?1"
+    )
+
     override val mainPage = mainPageOf(
         "${mainUrl}/filmler-fmuyqb/sayfa/"                              to "Son Filmler",
         "${mainUrl}/film-izle/olmeden-izlenmesi-gerekenler-fm1/sayfa/" to "Ölmeden İzle",
@@ -44,13 +56,7 @@ class FilmMakinesi : MainAPI() {
             cleanedUrl.replace(Regex("/sayfa/?$"), "") + "/"
         }
 
-        val response = app.get(
-            url,
-            headers = mapOf(
-                "User-Agent" to USER_AGENT,
-                "Referer" to "$mainUrl/"
-            )
-        )
+        val response = app.get(url, headers = headers)
         val document = response.document
 
         val home = document.select("div.film-list div.content > div:not([hidden]) div.item-relative, div.item-relative")
@@ -92,13 +98,7 @@ class FilmMakinesi : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get(
-            "${mainUrl}/arama/?s=${query}",
-            headers = mapOf(
-                "User-Agent" to USER_AGENT,
-                "Referer" to "$mainUrl/"
-            )
-        ).document
+        val document = app.get("${mainUrl}/arama/?s=${query}", headers = headers).document
         return document.select("div.item-relative")
             .mapNotNull { it.toSearchResult() }
             .distinctBy { it.url }
@@ -107,13 +107,7 @@ class FilmMakinesi : MainAPI() {
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(
-            url,
-            headers = mapOf(
-                "User-Agent" to USER_AGENT,
-                "Referer" to "$mainUrl/"
-            )
-        ).document
+        val document = app.get(url, headers = headers).document
 
         val title       = document.selectFirst("h1")?.text()?.trim() ?: return null
         val poster      = fixUrlNull(document.selectFirst("[property='og:image']")?.attr("content"))
@@ -155,13 +149,7 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
-        val document = app.get(
-            data,
-            headers = mapOf(
-                "User-Agent" to USER_AGENT,
-                "Referer" to "$mainUrl/"
-            )
-        ).document
+        val document = app.get(data, headers = headers).document
         val iframeSrc = document.selectFirst("iframe")?.attr("data-src") ?: ""
         val videoUrls = document.select(".video-parts a[data-video_url]").map { it.attr("data-video_url") }
         val allUrls = (if (iframeSrc.isNotEmpty()) listOf(iframeSrc) else emptyList()) + videoUrls
